@@ -53,6 +53,8 @@ async def async_get_config_entry_diagnostics(
         "coordinator": {
             "last_update_success": coordinator.last_update_success,
             "update_interval": str(coordinator.update_interval),
+            "live_update_windows": [str(item) for item in coordinator.polling.windows],
+            "live_update_days": sorted(coordinator.polling.days),
         },
     }
 
@@ -75,6 +77,7 @@ async def async_get_config_entry_diagnostics(
             "upcoming_departures": len(snapshot.departures),
             "cancelled_departures": snapshot.cancelled_count,
             "realtime_degraded": snapshot.realtime_degraded,
+            "realtime_paused": snapshot.realtime_paused,
             "departures": departures,
             "alerts": [compact_alert(a, full_text=True) for a in snapshot.alerts],
         }

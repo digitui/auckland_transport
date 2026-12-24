@@ -142,9 +142,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
         return
 
     async def _handle_refresh(call: ServiceCall) -> None:
-        """Force an immediate refresh of every configured stop."""
+        """Force an immediate live refresh of every configured stop."""
         for coordinator in _coordinators(hass):
-            await coordinator.async_request_refresh()
+            await coordinator.async_refresh_live()
 
     async def _handle_reload_static(call: ServiceCall) -> None:
         """Re-download the GTFS stop and route lists."""

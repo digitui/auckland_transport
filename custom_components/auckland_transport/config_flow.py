@@ -24,6 +24,8 @@ from .const import (
     CONF_HIDE_ARRIVALS,
     CONF_INCLUDE_SCHOOL_BUSES,
     CONF_ONLY_ACTIVE_ALERTS,
+    CONF_POLL_DAYS,
+    CONF_POLL_WINDOWS,
     CONF_STOP_CODE,
     CONF_STOP_ID,
     CONF_STOP_NAME,
@@ -41,6 +43,7 @@ from .const import (
     STOP_TYPES,
 )
 from .model import Stop
+from .polling import WEEKDAYS, Window
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -363,13 +366,46 @@ class AucklandTransportOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Present and save the options."""
-        if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+        errors: dict[str, str] = {}
+        options: Mapping[str, Any] = self.config_entry.options
 
-        options = self.config_entry.options
+        if user_input is not None:
+            # A cleared list is left out of the submitted data altogether.
+            texts = [t for t in user_input.get(CONF_POLL_WINDOWS, []) if t.strip()]
+            windows: list[str] = []
+            try:
+                windows = [str(Window.parse(text)) for text in texts]
+            except ValueError:
+                errors[CONF_POLL_WINDOWS] = "invalid_window"
+            if not user_input.get(CONF_POLL_DAYS):
+                errors[CONF_POLL_DAYS] = "no_days"
+            if not errors:
+                return self.async_create_entry(
+                    title="", data={**user_input, CONF_POLL_WINDOWS: windows}
+                )
+            # Show the form again with what was typed.
+            options = {CONF_POLL_DAYS: [], **user_input}
 
         schema = vol.Schema(
             {
+                # Suggested values rather than defaults, so the lists can be cleared.
+                vol.Optional(
+                    CONF_POLL_WINDOWS,
+                    description={"suggested_value": options.get(CONF_POLL_WINDOWS, [])},
+                ): selector.TextSelector(selector.TextSelectorConfig(multiple=True)),
+                vol.Optional(
+                    CONF_POLL_DAYS,
+                    description={
+                        "suggested_value": options.get(CONF_POLL_DAYS, list(WEEKDAYS))
+                    },
+                ): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=list(WEEKDAYS),
+                        multiple=True,
+                        mode=selector.SelectSelectorMode.LIST,
+                        translation_key=CONF_POLL_DAYS,
+                    )
+                ),
                 vol.Optional(
                     CONF_DEPARTURE_SENSORS,
                     default=options.get(
@@ -401,4 +437,4 @@ class AucklandTransportOptionsFlow(OptionsFlow):
                 ): selector.BooleanSelector(),
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

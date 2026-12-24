@@ -44,6 +44,23 @@ Additional settings can be configured for each device.
 
 
 
+### Limiting API calls with live update times
+
+By default live data is requested every minute, all day (about 10,080 calls a week). To cut that down, open a stop's settings and set:
+
+* **Live update times** - one or more local 24-hour times, such as `07:00-09:00` and `16:00-18:00`. Leave empty for all day.
+* **Live update days** - for example Monday to Friday.
+
+Those two times on weekdays use about 1,200 live calls a week. Outside them:
+
+* Departures still show from the timetable. The card says "timetable only".
+* The service alerts and disruption entities are `unknown`, because cancellations and alerts come from the live feed.
+* A few small calls remain: one timetable download per stop per day, and a timetable version check every 6 hours.
+
+Times are set per stop. Stops with the same API key share each live call, so calls are made whenever at least one stop is inside its times.
+
+The `auckland_transport.refresh` action fetches live data once at any time, for example from a dashboard button.
+
 ## Custom Card
 
 To visualize your stops, a custom card is included.

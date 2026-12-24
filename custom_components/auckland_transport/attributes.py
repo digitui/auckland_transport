@@ -233,7 +233,10 @@ def build_board_attributes(
     attrs["scheduled_trips_today"] = snapshot.scheduled_today
     attrs["cancelled_departures"] = snapshot.cancelled_count
     attrs["service_alerts"] = len(snapshot.alerts)
-    attrs["realtime_available"] = not snapshot.realtime_degraded
+    attrs["realtime_available"] = not (
+        snapshot.realtime_degraded or snapshot.realtime_paused
+    )
+    attrs["realtime_paused"] = snapshot.realtime_paused
     attrs["last_updated"] = now.isoformat(timespec="seconds")
     attrs["gtfs_feed_version"] = snapshot.feed_version
     attrs["routes"] = sorted(snapshot.route_ids)[:25]

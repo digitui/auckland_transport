@@ -24,6 +24,11 @@ CONF_INCLUDE_SCHOOL_BUSES: Final = "include_school_buses"
 # Only surface alerts whose active period covers now.
 CONF_ONLY_ACTIVE_ALERTS: Final = "only_active_alerts"
 
+# Times ("HH:MM-HH:MM") and weekdays when live data may be requested. No times
+# means all day, which is also how entries without these options behave.
+CONF_POLL_WINDOWS: Final = "poll_windows"
+CONF_POLL_DAYS: Final = "poll_days"
+
 DEFAULT_DEPARTURE_SENSORS: Final = 3
 DEFAULT_HIDE_ARRIVALS: Final = False
 DEFAULT_INCLUDE_SCHOOL_BUSES: Final = True
@@ -32,7 +37,7 @@ DEFAULT_ONLY_ACTIVE_ALERTS: Final = True
 # Poll interval, fixed rather than configurable. Realtime data is one shared API
 # call per interval regardless of how many stops are configured, so at 60 seconds
 # the integration uses about 29% of a typical 35,000 request weekly allowance no
-# matter how many stops there are. Auckland Transport refreshes its feed about
+# matter how many stops there are, or less when live update times are set. Auckland Transport refreshes its feed about
 # every 30 seconds, so polling faster mostly re-downloads the same ~170 KB payload.
 UPDATE_INTERVAL: Final = 60
 
@@ -74,6 +79,12 @@ SCHEDULE_RETRY_COOLDOWN: Final = 600
 # schedule always triggers exactly one shared fetch per interval, while other
 # stops polling out of phase reuse that response instead of adding calls.
 REALTIME_CACHE_MARGIN: Final = 0.95
+# Outside its live update times a stop makes no realtime call, but still uses a
+# response another stop (or the refresh action) fetched within this many seconds.
+REALTIME_PASSIVE_MAX_AGE: Final = 2 * UPDATE_INTERVAL
+# When the feed fails, only fall back on a response younger than this. Without a
+# limit, a failure at the start of a window would show the previous window's data.
+REALTIME_FALLBACK_MAX_AGE: Final = 600
 
 # ---------------------------------------------------------------------------
 # Transport modes

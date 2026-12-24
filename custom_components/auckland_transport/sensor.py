@@ -303,8 +303,11 @@ class ServiceAlertsSensor(ATEntity, SensorEntity):
 
     @property
     def native_value(self) -> int | None:
-        """Return the number of active alerts."""
-        return len(self.snapshot.alerts) if self.snapshot else None
+        """Return the number of active alerts, or unknown while updates are paused."""
+        snapshot = self.snapshot
+        if not snapshot or snapshot.realtime_paused:
+            return None
+        return len(snapshot.alerts)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

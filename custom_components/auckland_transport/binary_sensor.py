@@ -54,11 +54,17 @@ class DisruptionBinarySensor(ATEntity, BinarySensorEntity):
         return [a for a in snapshot.alerts if a.effect in self.DISRUPTIVE_EFFECTS]
 
     @property
-    def is_on(self) -> bool:
-        """Return True when a cancellation or disruptive alert applies."""
+    def is_on(self) -> bool | None:
+        """Return True when a cancellation or disruptive alert applies.
+
+        Unknown while live updates are paused, since "off" would claim that
+        services are running normally.
+        """
         snapshot = self.snapshot
         if not snapshot:
             return False
+        if snapshot.realtime_paused:
+            return None
         return bool(snapshot.cancelled_count) or bool(self._disruptive_alerts)
 
     @property

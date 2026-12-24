@@ -841,6 +841,8 @@ class StopSnapshot:
     generated_at: datetime = field(default_factory=datetime.now)
     realtime_at: datetime | None = None
     realtime_degraded: bool = False
+    # Outside the stop's live update times, so only the timetable is known.
+    realtime_paused: bool = False
     feed_version: str | None = None
 
     @property

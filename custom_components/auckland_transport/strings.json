@@ -59,26 +59,47 @@
     "step": {
       "init": {
         "title": "Auckland Transport options",
-        "description": "Realtime data refreshes every 60 seconds using a single shared API call, no matter how many stops you have configured, and timetables are downloaded once per stop per day. The main sensor always carries the next 40 departures.",
+        "description": "During the live update times, realtime data refreshes every 60 seconds using a single shared API call, no matter how many stops you have configured. Outside them the timetable is shown instead, and timetables are downloaded once per stop per day. The main sensor always carries the next 40 departures.",
         "data": {
+          "poll_windows": "Live update times",
+          "poll_days": "Live update days",
           "departure_sensors": "Individual departure sensors",
           "hide_arrivals": "Hide services that only drop off",
           "include_school_buses": "Include school buses",
           "only_active_alerts": "Only show currently active alerts"
         },
         "data_description": {
+          "poll_windows": "Local 24-hour times such as 07:00-09:00, one per entry. Leave empty for all day. 22:00-01:00 runs past midnight.",
+          "poll_days": "Days the times above apply to. A time running past midnight counts as the day it starts on.",
           "departure_sensors": "Creates sensor.…_departure_1 through _departure_N, each holding the full detail of one departure. Set to 0 to disable.",
           "hide_arrivals": "Some trips terminate at your stop and cannot be boarded.",
           "include_school_buses": "School routes are the S-prefixed services.",
           "only_active_alerts": "Auckland Transport publishes alerts weeks in advance; turning this off shows those too."
         }
       }
+    },
+    "error": {
+      "invalid_window": "Enter each time as HH:MM-HH:MM, for example 07:00-09:00. The start and end must differ.",
+      "no_days": "Select at least one day."
+    }
+  },
+  "selector": {
+    "poll_days": {
+      "options": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
+      }
     }
   },
   "services": {
     "refresh": {
       "name": "Refresh",
-      "description": "Force an immediate refresh of every configured stop."
+      "description": "Force an immediate refresh of every configured stop, including live data outside the live update times."
     },
     "reload_static_data": {
       "name": "Reload static data",

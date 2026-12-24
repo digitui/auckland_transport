@@ -7,6 +7,8 @@ subscription key:
 * ``/realtime/legacy`` is fetched **once per polling interval in total** and
   reused by every stop. The combined feed carries trip updates, vehicle
   positions and service alerts together.
+  Each stop can limit this to chosen times of day; outside them it shows the
+  timetable and makes no realtime call of its own.
 * ``stoptrips`` is static timetable data, so it is fetched once per stop per
   service day.
 * ``/stops`` and ``/routes`` are only re-read when the published GTFS
@@ -34,6 +36,8 @@ from .const import (
     CONF_HIDE_ARRIVALS,
     CONF_INCLUDE_SCHOOL_BUSES,
     CONF_ONLY_ACTIVE_ALERTS,
+    CONF_POLL_DAYS,
+    CONF_POLL_WINDOWS,
     CONF_STOP_ID,
     DEFAULT_HIDE_ARRIVALS,
     DEFAULT_INCLUDE_SCHOOL_BUSES,
@@ -41,6 +45,8 @@ from .const import (
     DOMAIN,
     MODE_UNKNOWN,
     REALTIME_CACHE_MARGIN,
+    REALTIME_FALLBACK_MAX_AGE,
+    REALTIME_PASSIVE_MAX_AGE,
     SCHEDULE_LOOKBACK_HOUR,
     SCHEDULE_RETRY_COOLDOWN,
     STATIC_RECHECK_INTERVAL,
@@ -59,6 +65,7 @@ from .model import (
     resolve_mode,
     stop_alerts,
 )
+from .polling import PollingSchedule
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -147,25 +154,28 @@ class ATRuntime:
         """
         async with self._realtime_lock:
             now = dt_util.utcnow()
-            if (
-                self._realtime is not None
-                and self._realtime.fetched_at is not None
-                and (now - self._realtime.fetched_at).total_seconds() < max_age
-            ):
-                return self._realtime
+            if (cached := self.recent_realtime(max_age)) is not None:
+                return cached
 
             try:
                 entities = await self._counted(self.api.async_get_realtime())
             except ATApiError as err:
                 self._realtime_error = str(err)
-                if self._realtime is not None:
+                if (cached := self.recent_realtime(REALTIME_FALLBACK_MAX_AGE)) is not None:
                     _LOGGER.debug("Reusing cached realtime data: %s", err)
-                    return self._realtime
+                    return cached
                 raise
 
             self._realtime_error = None
             self._realtime = parse_realtime(entities, now)
             return self._realtime
+
+    def recent_realtime(self, max_age: float) -> RealtimeData | None:
+        """Return the cached response if younger than ``max_age``, never fetching."""
+        if self._realtime is None or self._realtime.fetched_at is None:
+            return None
+        age = (dt_util.utcnow() - self._realtime.fetched_at).total_seconds()
+        return self._realtime if age < max_age else None
 
     @property
     def realtime_error(self) -> str | None:
@@ -337,6 +347,10 @@ class StopCoordinator(DataUpdateCoordinator[StopSnapshot]):
         self.entry = entry
         self.runtime = runtime
         self.stop_id: str = entry.data[CONF_STOP_ID]
+        self.polling = PollingSchedule.from_options(
+            entry.options.get(CONF_POLL_WINDOWS), entry.options.get(CONF_POLL_DAYS)
+        )
+        self._force_realtime = False
 
         super().__init__(
             hass,
@@ -344,6 +358,11 @@ class StopCoordinator(DataUpdateCoordinator[StopSnapshot]):
             name=f"{DOMAIN} {self.stop_id}",
             update_interval=timedelta(seconds=UPDATE_INTERVAL),
         )
+
+    async def async_refresh_live(self) -> None:
+        """Refresh now, requesting live data even outside the live update times."""
+        self._force_realtime = True
+        await self.async_request_refresh()
 
     async def _async_update_data(self) -> StopSnapshot:
         """Refresh the board, making at most one shared realtime request."""
@@ -383,16 +402,22 @@ class StopCoordinator(DataUpdateCoordinator[StopSnapshot]):
 
         # One shared request per interval. Stops polling out of phase reuse the
         # response cached by whichever stop fetched it first.
-        realtime: RealtimeData | None = self.runtime.cached_realtime
+        realtime: RealtimeData | None = None
         degraded = False
-        max_age = UPDATE_INTERVAL * REALTIME_CACHE_MARGIN
-        try:
-            realtime = await self.runtime.async_get_realtime(max_age)
-        except ATAuthError as err:
-            raise ConfigEntryAuthFailed(str(err)) from err
-        except ATApiError as err:
-            degraded = True
-            _LOGGER.debug("Realtime feed unavailable, showing timetable only: %s", err)
+        paused = False
+        if self.polling.is_active(now) or self._force_realtime:
+            self._force_realtime = False
+            max_age = UPDATE_INTERVAL * REALTIME_CACHE_MARGIN
+            try:
+                realtime = await self.runtime.async_get_realtime(max_age)
+            except ATAuthError as err:
+                raise ConfigEntryAuthFailed(str(err)) from err
+            except ATApiError as err:
+                degraded = True
+                _LOGGER.debug("Realtime feed unavailable, showing timetable only: %s", err)
+        else:
+            realtime = self.runtime.recent_realtime(REALTIME_PASSIVE_MAX_AGE)
+            paused = realtime is None
 
         options = self.entry.options
         family = static.family(self.stop_id)
@@ -428,5 +453,6 @@ class StopCoordinator(DataUpdateCoordinator[StopSnapshot]):
             generated_at=now,
             realtime_at=realtime.fetched_at if realtime else None,
             realtime_degraded=degraded,
+            realtime_paused=paused,
             feed_version=static.feed_version,
         )
